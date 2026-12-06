@@ -2580,6 +2580,8 @@ impl<T> ExactSizeIterator for Iter<'_, T> {
 
 impl<T> FusedIterator for Iter<'_, T> {}
 
+unsafe impl<T: Sync> Send for Iter<'_, T> {}
+
 // FIXME(#26925) Remove in favor of `#[derive(Clone)]`
 impl<'a, T> Clone for Iter<'a, T> {
     #[cfg_attr(feature = "inline-more", inline)]
@@ -2721,6 +2723,44 @@ where
 ///     }
 /// }
 /// ```
+///
+/// # Examples
+///
+/// An `UnsafeIter` over values that cannot be sent to another thread cannot
+/// itself be sent:
+///
+/// ```compile_fail
+/// use hashbrown::HashTable;
+/// use std::rc::Rc;
+///
+/// let mut table = HashTable::new();
+/// table.insert_unique(0, Rc::new(0), |v| **v as u64);
+/// let mut iter = table.unsafe_iter();
+/// std::thread::scope(|s| {
+///     let handle = s.spawn(|| {
+///         let _ = iter.next();
+///     });
+///     let _ = handle.join();
+/// });
+/// ```
+///
+/// An `UnsafeIter` over values that cannot be shared between threads cannot
+/// itself be shared:
+///
+/// ```compile_fail
+/// use hashbrown::HashTable;
+/// use std::cell::Cell;
+///
+/// let mut table = HashTable::new();
+/// table.insert_unique(0, Cell::new(0), |v| v.get() as u64);
+/// let iter = table.unsafe_iter();
+/// std::thread::scope(|s| {
+///     let handle = s.spawn(|| {
+///         let _ = iter.iter().count();
+///     });
+///     let _ = handle.join();
+/// });
+/// ```
 pub struct UnsafeIter<'a, T> {
     inner: RawIter<T>,
     marker: PhantomData<&'a ()>,
@@ -2778,6 +2818,9 @@ impl<T> ExactSizeIterator for UnsafeIter<'_, T> {
 }
 
 impl<T> FusedIterator for UnsafeIter<'_, T> {}
+
+unsafe impl<T: Send> Send for UnsafeIter<'_, T> {}
+unsafe impl<T: Sync> Sync for UnsafeIter<'_, T> {}
 
 impl<T> fmt::Debug for UnsafeIter<'_, T>
 where
@@ -3187,11 +3230,31 @@ impl<T, F, A: Allocator> FusedIterator for ExtractIf<'_, T, F, A> where F: FnMut
 #[cfg(test)]
 mod tests {
     use super::HashTable;
+    use super::{Iter, IterMut, UnsafeIter};
 
     #[test]
     fn test_allocation_info() {
         assert_eq!(HashTable::<()>::new().allocation_size(), 0);
         assert_eq!(HashTable::<u32>::new().allocation_size(), 0);
         assert!(HashTable::<u32>::with_capacity(1).allocation_size() > size_of::<u32>());
+    }
+
+    #[test]
+    fn test_iter_send_sync() {
+        fn assert_send<T: Send>() {}
+        fn assert_sync<T: Sync>() {}
+        #[allow(dead_code)]
+        struct SyncNotSend(std::rc::Rc<()>);
+        unsafe impl Sync for SyncNotSend {}
+        assert_send::<UnsafeIter<'_, u32>>();
+        assert_sync::<UnsafeIter<'_, u32>>();
+        assert_send::<Iter<'_, u32>>();
+        assert_sync::<Iter<'_, u32>>();
+        assert_send::<IterMut<'_, u32>>();
+        assert_sync::<IterMut<'_, u32>>();
+        assert_send::<Iter<'_, SyncNotSend>>();
+        assert_send::<crate::hash_map::Iter<'_, SyncNotSend, u32>>();
+        assert_send::<crate::raw::RawIter<u32>>();
+        assert_sync::<crate::raw::RawIter<u32>>();
     }
 }

@@ -2172,6 +2172,8 @@ impl<K: Debug, V: Debug> fmt::Debug for Iter<'_, K, V> {
     }
 }
 
+unsafe impl<K: Sync, V: Sync> Send for Iter<'_, K, V> {}
+
 /// A mutable iterator over the entries of a `HashMap` in arbitrary order.
 /// The iterator element type is `(&'a K, &'a mut V)`.
 ///

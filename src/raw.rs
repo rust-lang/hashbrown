@@ -3890,6 +3890,9 @@ impl<T> Iterator for RawIter<T> {
 impl<T> ExactSizeIterator for RawIter<T> {}
 impl<T> FusedIterator for RawIter<T> {}
 
+unsafe impl<T: Send> Send for RawIter<T> {}
+unsafe impl<T: Sync> Sync for RawIter<T> {}
+
 /// Iterator which returns an index of every full bucket in the table.
 ///
 /// For maximum flexibility this iterator is not bound by a lifetime, but you
@@ -4348,6 +4351,14 @@ impl<T, A: Allocator> RawExtractIf<'_, T, A> {
 #[cfg(test)]
 mod test_map {
     use super::*;
+
+    #[test]
+    fn test_raw_iter_send_sync() {
+        fn assert_send<T: Send>() {}
+        fn assert_sync<T: Sync>() {}
+        assert_send::<RawIter<u32>>();
+        assert_sync::<RawIter<u32>>();
+    }
 
     #[test]
     fn test_prev_pow2() {
