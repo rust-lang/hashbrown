@@ -624,11 +624,13 @@ impl<T, A: Allocator> RawTable<T, A> {
         }
     }
 
-    /// Allocates a new hash table with the given number of buckets.
+    /// Allocates a new hash table with the given number of buckets, optionally
+    /// expanding `buckets` if `USE_EXCESS` is true and the allocator returns
+    /// more bytes than requested.
     ///
     /// The control bytes are left uninitialized.
     #[cfg_attr(feature = "inline-more", inline)]
-    unsafe fn new_uninitialized(
+    unsafe fn new_uninitialized_with_mode<const USE_EXCESS: bool>(
         alloc: A,
         buckets: usize,
         fallibility: Fallibility,
@@ -637,7 +639,12 @@ impl<T, A: Allocator> RawTable<T, A> {
 
         Ok(Self {
             table: unsafe {
-                RawTableInner::new_uninitialized(&alloc, Self::TABLE_LAYOUT, buckets, fallibility)
+                RawTableInner::new_uninitialized_with_mode::<A, USE_EXCESS>(
+                    &alloc,
+                    Self::TABLE_LAYOUT,
+                    buckets,
+                    fallibility,
+                )
             }?,
             alloc,
             marker: PhantomData,
@@ -1567,6 +1574,21 @@ impl RawTableInner {
     unsafe fn new_uninitialized<A>(
         alloc: &A,
         table_layout: TableLayout,
+        buckets: usize,
+        fallibility: Fallibility,
+    ) -> Result<Self, TryReserveError>
+    where
+        A: Allocator,
+    {
+        unsafe {
+            Self::new_uninitialized_with_mode::<A, true>(alloc, table_layout, buckets, fallibility)
+        }
+    }
+
+    #[cfg_attr(feature = "inline-more", inline)]
+    unsafe fn new_uninitialized_with_mode<A, const USE_EXCESS: bool>(
+        alloc: &A,
+        table_layout: TableLayout,
         mut buckets: usize,
         fallibility: Fallibility,
     ) -> Result<Self, TryReserveError>
@@ -1582,21 +1604,23 @@ impl RawTableInner {
 
         let ptr: NonNull<u8> = match do_alloc(alloc, layout) {
             Ok(block) => {
-                // The allocator can't return a value smaller than was
-                // requested, so this can be != instead of >=.
-                if block.len() != layout.size() {
-                    // Utilize over-sized allocations.
+                // Only capacity growth paths opt into over-sized allocations.
+                // `clone` and `clone_from` require the destination bucket count
+                // to stay equal to the source so control/data copies remain in bounds.
+                if USE_EXCESS && block.len() != layout.size() {
                     let x = maximum_buckets_in(block.len(), table_layout, Group::WIDTH);
-                    debug_assert!(x >= buckets);
-                    // Calculate the new ctrl_offset.
-                    let (oversized_layout, oversized_ctrl_offset) = {
-                        let option = table_layout.calculate_layout_for(x);
-                        unsafe { option.unwrap_unchecked() }
-                    };
-                    debug_assert!(oversized_layout.size() <= block.len());
-                    debug_assert!(oversized_ctrl_offset >= ctrl_offset);
-                    ctrl_offset = oversized_ctrl_offset;
-                    buckets = x;
+                    if x > buckets {
+                        if let Some((oversized_layout, oversized_ctrl_offset)) =
+                            table_layout.calculate_layout_for(x)
+                        {
+                            if oversized_layout.size() <= block.len()
+                                && oversized_ctrl_offset >= ctrl_offset
+                            {
+                                ctrl_offset = oversized_ctrl_offset;
+                                buckets = x;
+                            }
+                        }
+                    }
                 }
 
                 block.cast()
@@ -3301,11 +3325,11 @@ impl<T: Clone, A: Allocator + Clone> Clone for RawTable<T, A> {
         if self.table.is_empty_singleton() {
             Self::new_in(self.alloc.clone())
         } else {
-            // SAFETY: This is safe as we are taking the size of an already allocated table
-            // and therefore capacity overflow cannot occur, `self.table.num_buckets()` is power
-            // of two and all allocator errors will be caught inside `RawTableInner::new_uninitialized`.
+            // Keep the cloned table's bucket count equal to `self.num_buckets()` even if
+            // the allocator returns excess bytes, because `clone_from_spec` copies control
+            // bytes and bucket storage from `self` using `self`'s layout.
             let result = unsafe {
-                Self::new_uninitialized(
+                Self::new_uninitialized_with_mode::<false>(
                     self.alloc.clone(),
                     self.table.num_buckets(),
                     Fallibility::Infallible,
@@ -3365,7 +3389,7 @@ impl<T: Clone, A: Allocator + Clone> Clone for RawTable<T, A> {
                 // If necessary, resize our table to match the source.
                 if self_.num_buckets() != source.num_buckets() {
                     let new_inner = {
-                        let result = RawTableInner::new_uninitialized(
+                        let result = RawTableInner::new_uninitialized_with_mode::<A, false>(
                             &self_.alloc,
                             Self::TABLE_LAYOUT,
                             source.num_buckets(),
@@ -4434,8 +4458,12 @@ mod test_map {
         let table = unsafe {
             // SAFETY: The `buckets` is power of two and we're not
             // trying to actually use the returned RawTable.
-            RawTable::<(u64, Vec<i32>)>::new_uninitialized(Global, 8, Fallibility::Infallible)
-                .unwrap()
+            RawTable::<(u64, Vec<i32>)>::new_uninitialized_with_mode::<true>(
+                Global,
+                8,
+                Fallibility::Infallible,
+            )
+            .unwrap()
         };
         drop(table);
     }
@@ -4448,9 +4476,12 @@ mod test_map {
         unsafe {
             // SAFETY: The `buckets` is power of two and we're not
             // trying to actually use the returned RawTable.
-            let mut table =
-                RawTable::<(u64, Vec<i32>)>::new_uninitialized(Global, 8, Fallibility::Infallible)
-                    .unwrap();
+            let mut table = RawTable::<(u64, Vec<i32>)>::new_uninitialized_with_mode::<true>(
+                Global,
+                8,
+                Fallibility::Infallible,
+            )
+            .unwrap();
 
             // WE SIMULATE, AS IT WERE, A FULL TABLE.
 
@@ -4629,5 +4660,146 @@ mod test_map {
 
         // All allocator clones should already be dropped.
         assert_eq!(dropped.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    #[cfg(any(feature = "nightly", feature = "allocator-api2"))]
+    fn test_excess_allocation_clone_and_upgrade_validation() {
+        use core::alloc::Layout;
+        use core::ptr::NonNull;
+        use std::sync::Mutex;
+        use stdalloc::sync::Arc;
+        use stdalloc::vec::Vec;
+
+        struct CloneExcessAlloc {
+            extra: usize,
+            extra_next: usize,
+            live_allocs: Arc<Mutex<Vec<(usize, Layout)>>>,
+        }
+
+        impl Clone for CloneExcessAlloc {
+            fn clone(&self) -> Self {
+                Self {
+                    extra: self.extra_next,
+                    extra_next: self.extra_next,
+                    live_allocs: self.live_allocs.clone(),
+                }
+            }
+        }
+
+        unsafe impl Allocator for CloneExcessAlloc {
+            fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+                let expanded = Layout::from_size_align(layout.size() + self.extra, layout.align())
+                    .map_err(|_| AllocError)?;
+                let ptr = Global.allocate(expanded)?;
+                self.live_allocs
+                    .lock()
+                    .unwrap()
+                    .push((ptr.cast::<u8>().addr().get(), expanded));
+                Ok(NonNull::slice_from_raw_parts(
+                    ptr.cast::<u8>(),
+                    expanded.size(),
+                ))
+            }
+
+            unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
+                let actual = {
+                    let mut list = self.live_allocs.lock().unwrap();
+                    let addr = ptr.addr().get();
+                    if let Some(pos) = list.iter().position(|&(a, _)| a == addr) {
+                        list.swap_remove(pos).1
+                    } else {
+                        layout
+                    }
+                };
+                unsafe {
+                    Global.deallocate(ptr, actual);
+                }
+            }
+        }
+
+        // 1. Over-sized allocation in `clone_from` must preserve source bucket count.
+        let src_alloc = CloneExcessAlloc {
+            extra: 0,
+            extra_next: 0,
+            live_allocs: Arc::new(Mutex::new(Vec::new())),
+        };
+        let mut src: RawTable<u64, CloneExcessAlloc> = RawTable::with_capacity_in(4, src_alloc);
+        let src_buckets = src.num_buckets();
+        src.insert(1, 10, |x| *x);
+        src.insert(2, 20, |x| *x);
+
+        let dst_alloc = CloneExcessAlloc {
+            extra: 4096,
+            extra_next: 4096,
+            live_allocs: Arc::new(Mutex::new(Vec::new())),
+        };
+        let mut dst: RawTable<u64, CloneExcessAlloc> = RawTable::with_capacity_in(4, dst_alloc);
+        dst.clone_from(&src);
+        assert_eq!(dst.num_buckets(), src_buckets);
+        assert_eq!(dst.len(), 2);
+        assert_eq!(
+            unsafe { dst.find(1, |x| *x == 10).map(|b| b.read()) },
+            Some(10)
+        );
+        assert_eq!(
+            unsafe { dst.find(2, |x| *x == 20).map(|b| b.read()) },
+            Some(20)
+        );
+
+        // 2. Direct `RawTable::clone` when cloned allocator offers excess bytes must keep `src_buckets`.
+        let cloning_alloc = CloneExcessAlloc {
+            extra: 0,
+            extra_next: 4096,
+            live_allocs: Arc::new(Mutex::new(Vec::new())),
+        };
+        let mut small_src: RawTable<u64, CloneExcessAlloc> =
+            RawTable::with_capacity_in(1, cloning_alloc);
+        let orig_buckets = small_src.num_buckets();
+        small_src.insert(7, 70, |x| *x);
+        let direct_clone = small_src.clone();
+        assert_eq!(direct_clone.num_buckets(), orig_buckets);
+        assert_eq!(
+            unsafe { direct_clone.find(7, |x| *x == 70).map(|b| b.read()) },
+            Some(70)
+        );
+
+        // 3. Excess where `maximum_buckets_in` ignores alignment padding must not upgrade
+        //    past `block.len()`.
+        let small_alloc = CloneExcessAlloc {
+            extra: 2,
+            extra_next: 2,
+            live_allocs: Arc::new(Mutex::new(Vec::new())),
+        };
+        let baseline_u8: RawTable<u8, Global> = RawTable::with_capacity_in(1, Global);
+        let mut u8_table: RawTable<u8, CloneExcessAlloc> =
+            RawTable::with_capacity_in(1, small_alloc);
+        assert_eq!(u8_table.num_buckets(), baseline_u8.num_buckets());
+        assert_eq!(u8_table.allocation_size(), baseline_u8.allocation_size());
+        u8_table.insert(5, 42, |x| u64::from(*x));
+        assert_eq!(
+            unsafe { u8_table.find(5, |x| *x == 42).map(|b| b.read()) },
+            Some(42)
+        );
+
+        #[repr(align(64))]
+        struct ZstAligned;
+
+        let baseline_aligned: RawTable<ZstAligned, Global> = RawTable::with_capacity_in(1, Global);
+        let aligned_alloc = CloneExcessAlloc {
+            extra: 1,
+            extra_next: 1,
+            live_allocs: Arc::new(Mutex::new(Vec::new())),
+        };
+        let mut aligned_table: RawTable<ZstAligned, CloneExcessAlloc> =
+            RawTable::with_capacity_in(1, aligned_alloc);
+        assert_eq!(aligned_table.num_buckets(), baseline_aligned.num_buckets());
+        assert_eq!(
+            aligned_table.allocation_size(),
+            baseline_aligned.allocation_size()
+        );
+        aligned_table.insert(9, ZstAligned, |_| 1);
+        let bucket = aligned_table.find(9, |_| true);
+        assert!(bucket.is_some());
     }
 }
