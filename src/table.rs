@@ -2723,7 +2723,7 @@ where
 /// ```
 pub struct UnsafeIter<'a, T> {
     inner: RawIter<T>,
-    marker: PhantomData<&'a ()>,
+    marker: PhantomData<&'a T>,
 }
 impl<T> UnsafeIter<'_, T> {
     /// Returns a iterator of references over the remaining items.
@@ -3184,14 +3184,95 @@ where
 
 impl<T, F, A: Allocator> FusedIterator for ExtractIf<'_, T, F, A> where F: FnMut(&mut T) -> bool {}
 
+/// Regression doctests verifying `UnsafeIter` auto-trait bounds.
+///
+/// `UnsafeIter<'_, Cell<u64>>` must not implement `Sync`:
+///
+/// ```compile_fail,E0277
+/// use core::cell::Cell;
+/// use hashbrown::HashTable;
+///
+/// let mut table = HashTable::new();
+/// table.insert_unique(0, Cell::new(0u64), |_| 0);
+/// let iter = table.unsafe_iter();
+/// std::thread::scope(|s| {
+///     s.spawn(|| {
+///         for item in iter.iter() {
+///             item.set(item.get() + 1);
+///         }
+///     });
+///     s.spawn(|| {
+///         for item in iter.iter() {
+///             item.set(item.get() + 1);
+///         }
+///     });
+/// });
+/// ```
+///
+/// `UnsafeIter<'_, Rc<u64>>` must not implement `Send`:
+///
+/// ```compile_fail,E0277
+/// use std::rc::Rc;
+/// use hashbrown::HashTable;
+///
+/// let keep = Rc::new(1u64);
+/// let mut table = HashTable::new();
+/// table.insert_unique(0, Rc::clone(&keep), |_| 0);
+/// let iter = table.unsafe_iter();
+/// std::thread::scope(|s| {
+///     s.spawn(move || {
+///         let _ = iter.iter().next();
+///     });
+/// });
+/// ```
+///
+/// `UnsafeIter<'_, Cell<u64>>` must not implement `Send`:
+///
+/// ```compile_fail,E0277
+/// use core::cell::Cell;
+/// use hashbrown::hash_table::UnsafeIter;
+///
+/// fn assert_send<T: Send>() {}
+/// assert_send::<UnsafeIter<'_, Cell<u64>>>();
+/// ```
+#[cfg(doctest)]
+#[doc(hidden)]
+pub struct UnsafeIterAutoTraitDoctests;
+
 #[cfg(test)]
 mod tests {
-    use super::HashTable;
+    use super::{HashTable, UnsafeIter};
 
     #[test]
     fn test_allocation_info() {
         assert_eq!(HashTable::<()>::new().allocation_size(), 0);
         assert_eq!(HashTable::<u32>::new().allocation_size(), 0);
         assert!(HashTable::<u32>::with_capacity(1).allocation_size() > size_of::<u32>());
+    }
+
+    #[test]
+    fn test_unsafe_iter_traits_and_covariance() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        fn covariant_lifetime<'a: 'b, 'b, T>(it: UnsafeIter<'a, T>) -> UnsafeIter<'b, T> {
+            it
+        }
+        fn covariant_item<'a, 'b: 'c, 'c>(it: UnsafeIter<'a, &'b i32>) -> UnsafeIter<'a, &'c i32> {
+            it
+        }
+
+        assert_send_sync::<UnsafeIter<'_, i32>>();
+
+        let x = 10i32;
+        let y = 20i32;
+        let mut table = HashTable::new();
+        table.insert_unique(1, &x, |v| u64::from(**v as u32));
+        table.insert_unique(2, &y, |v| u64::from(**v as u32));
+
+        let iter = table.unsafe_iter();
+        let iter = covariant_lifetime(iter);
+        let iter: UnsafeIter<'_, &i32> = covariant_item(iter);
+        assert_eq!(iter.len(), 2);
+        assert_eq!(iter.iter().copied().copied().sum::<i32>(), 30);
+        assert_eq!(iter.iter().copied().copied().sum::<i32>(), 30);
     }
 }
