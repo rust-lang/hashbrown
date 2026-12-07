@@ -1502,8 +1502,8 @@ where
     ///
     /// # Safety
     ///
-    /// Calling this method with overlapping keys is *[undefined behavior]* even if the resulting
-    /// references are not used.
+    /// Calling this method with queries that match the same element in the table for different
+    /// indices is *[undefined behavior]* even if the resulting references are not used.
     ///
     /// [undefined behavior]: https://doc.rust-lang.org/reference/behavior-considered-undefined.html
     ///
@@ -1529,7 +1529,9 @@ where
     /// }
     ///
     /// let keys = ["Athenæum", "Library of Congress"];
-    /// let got = libraries.get_disjoint_mut(keys.map(|k| hasher(&k)), |i, val| keys[i] == val.0);
+    /// let got = unsafe {
+    ///     libraries.get_disjoint_unchecked_mut(keys.map(|k| hasher(&k)), |i, val| keys[i] == val.0)
+    /// };
     /// assert_eq!(
     ///     got,
     ///     [Some(&mut ("Athenæum", 1807)), Some(&mut ("Library of Congress", 1800))],
@@ -1537,7 +1539,9 @@ where
     ///
     /// // Missing keys result in None
     /// let keys = ["Athenæum", "New York Public Library"];
-    /// let got = libraries.get_disjoint_mut(keys.map(|k| hasher(&k)), |i, val| keys[i] == val.0);
+    /// let got = unsafe {
+    ///     libraries.get_disjoint_unchecked_mut(keys.map(|k| hasher(&k)), |i, val| keys[i] == val.0)
+    /// };
     /// assert_eq!(got, [Some(&mut ("Athenæum", 1807)), None]);
     /// # }
     /// # fn main() {
