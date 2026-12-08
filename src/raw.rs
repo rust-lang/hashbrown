@@ -1290,11 +1290,9 @@ impl<T, A: Allocator> RawTable<T, A> {
             if N >= 16 {
                 let mut addrs = [0usize; N];
                 let mut count = 0usize;
-                for cur in &ptrs {
-                    if let Some(p) = cur {
-                        addrs[count] = p.as_ptr() as usize;
-                        count += 1;
-                    }
+                for p in ptrs.iter().flatten() {
+                    addrs[count] = p.as_ptr() as usize;
+                    count += 1;
                 }
                 let active = &mut addrs[..count];
                 active.sort_unstable();
