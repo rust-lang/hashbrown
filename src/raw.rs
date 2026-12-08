@@ -1291,7 +1291,7 @@ impl<T, A: Allocator> RawTable<T, A> {
                 let mut addrs = [0usize; N];
                 let mut count = 0usize;
                 for p in ptrs.iter().flatten() {
-                    addrs[count] = p.as_ptr() as usize;
+                    addrs[count] = p.as_ptr().addr();
                     count += 1;
                 }
                 let active = &mut addrs[..count];
