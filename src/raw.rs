@@ -1287,11 +1287,25 @@ impl<T, A: Allocator> RawTable<T, A> {
         unsafe {
             let ptrs = self.get_disjoint_mut_pointers(hashes, eq);
 
-            for (i, cur) in ptrs.iter().enumerate() {
-                assert!(
-                    !(cur.is_some() && ptrs[..i].contains(cur)),
-                    "duplicate keys found"
-                );
+            if N >= 16 {
+                let mut addrs = [0usize; N];
+                let mut count = 0usize;
+                for p in ptrs.iter().flatten() {
+                    addrs[count] = p.as_ptr().addr();
+                    count += 1;
+                }
+                let active = &mut addrs[..count];
+                active.sort_unstable();
+                for w in active.windows(2) {
+                    assert!(w[0] != w[1], "duplicate keys found");
+                }
+            } else {
+                for (i, cur) in ptrs.iter().enumerate() {
+                    assert!(
+                        !(cur.is_some() && ptrs[..i].contains(cur)),
+                        "duplicate keys found"
+                    );
+                }
             }
             // All bucket are distinct from all previous buckets so we're clear to return the result
             // of the lookup.
