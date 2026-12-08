@@ -744,6 +744,11 @@ impl<K, V, S, A: Allocator> HashMap<K, V, S, A> {
     /// with mutable references to the values.
     /// The iterator element type is `(&'a K, &'a mut V)`.
     ///
+    /// The iteration order is arbitrary and is not guaranteed to be stable
+    /// across calls, even if the map has not been modified. In particular, the
+    /// order may differ between versions of this crate or when optional
+    /// features are enabled.
+    ///
     /// # Examples
     ///
     /// ```
