@@ -1274,8 +1274,12 @@ impl<T, A: Allocator> RawTable<T, A> {
     ///
     /// Returns an array of length `N` with the results of each query.
     ///
-    /// At most one mutable reference will be returned to any entry. `None` will be returned if any
-    /// of the hashes are duplicates. `None` will be returned if the hash is not found.
+    /// At most one mutable reference will be returned to any entry. `None` will be returned if the
+    /// hash is not found.
+    ///
+    /// # Panics
+    ///
+    /// Panics if two lookups resolve to the same entry.
     ///
     /// The `eq` argument should be a closure such that `eq(i, k)` returns true if `k` is equal to
     /// the `i`th key to be looked up.
