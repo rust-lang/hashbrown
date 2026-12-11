@@ -2904,46 +2904,58 @@ impl RawTableInner {
         // that were used to allocate this table.
         let mut new_table = self.prepare_resize(alloc, layout, capacity, fallibility)?;
 
-        // SAFETY: We know for sure that RawTableInner will outlive the
-        // returned `FullBucketsIndices` iterator, and the caller of this
-        // function ensures that the control bytes are properly initialized.
-        unsafe {
-            for full_byte_index in self.full_buckets_indices() {
-                // This may panic.
-                let hash = hasher(self, full_byte_index);
+        if new_table.num_buckets() <= Group::WIDTH && self.num_buckets() <= new_table.num_buckets()
+        {
+            // Single group: positions don't depend on the hash, no rehash needed.
+            if self.items != 0 {
+                // SAFETY: Bucket counts are checked above, both tables are
+                // allocated with `layout` and `new_table` is empty.
+                unsafe {
+                    self.move_into_single_group(&new_table, layout.size);
+                }
+            }
+        } else {
+            // SAFETY: We know for sure that RawTableInner will outlive the
+            // returned `FullBucketsIndices` iterator, and the caller of this
+            // function ensures that the control bytes are properly initialized.
+            unsafe {
+                for full_byte_index in self.full_buckets_indices() {
+                    // This may panic.
+                    let hash = hasher(self, full_byte_index);
 
-                // SAFETY:
-                // We can use a simpler version of insert() here since:
-                // 1. There are no DELETED entries.
-                // 2. We know there is enough space in the table.
-                // 3. All elements are unique.
-                // 4. The caller of this function guarantees that `capacity > 0`
-                //    so `new_table` must already have some allocated memory.
-                // 5. We set `growth_left` and `items` fields of the new table
-                //    after the loop.
-                // 6. We insert into the table, at the returned index, the data
-                //    matching the given hash immediately after calling this function.
-                let (new_index, _) = new_table.prepare_insert_index(hash);
+                    // SAFETY:
+                    // We can use a simpler version of insert() here since:
+                    // 1. There are no DELETED entries.
+                    // 2. We know there is enough space in the table.
+                    // 3. All elements are unique.
+                    // 4. The caller of this function guarantees that `capacity > 0`
+                    //    so `new_table` must already have some allocated memory.
+                    // 5. We set `growth_left` and `items` fields of the new table
+                    //    after the loop.
+                    // 6. We insert into the table, at the returned index, the data
+                    //    matching the given hash immediately after calling this function.
+                    let (new_index, _) = new_table.prepare_insert_index(hash);
 
-                // SAFETY:
-                //
-                // * `src` is valid for reads of `layout.size` bytes, since the
-                //   table is alive and the `full_byte_index` is guaranteed to be
-                //   within bounds (see `FullBucketsIndices::next_impl`);
-                //
-                // * `dst` is valid for writes of `layout.size` bytes, since the
-                //   caller ensures that `table_layout` matches the [`TableLayout`]
-                //   that was used to allocate old table and we have the `new_index`
-                //   returned by `prepare_insert_index`.
-                //
-                // * Both `src` and `dst` are properly aligned.
-                //
-                // * Both `src` and `dst` point to different region of memory.
-                ptr::copy_nonoverlapping(
-                    self.bucket_ptr(full_byte_index, layout.size),
-                    new_table.bucket_ptr(new_index, layout.size),
-                    layout.size,
-                );
+                    // SAFETY:
+                    //
+                    // * `src` is valid for reads of `layout.size` bytes, since the
+                    //   table is alive and the `full_byte_index` is guaranteed to be
+                    //   within bounds (see `FullBucketsIndices::next_impl`);
+                    //
+                    // * `dst` is valid for writes of `layout.size` bytes, since the
+                    //   caller ensures that `table_layout` matches the [`TableLayout`]
+                    //   that was used to allocate old table and we have the `new_index`
+                    //   returned by `prepare_insert_index`.
+                    //
+                    // * Both `src` and `dst` are properly aligned.
+                    //
+                    // * Both `src` and `dst` point to different region of memory.
+                    ptr::copy_nonoverlapping(
+                        self.bucket_ptr(full_byte_index, layout.size),
+                        new_table.bucket_ptr(new_index, layout.size),
+                        layout.size,
+                    );
+                }
             }
         }
 
@@ -2961,6 +2973,47 @@ impl RawTableInner {
         mem::swap(self, &mut new_table);
 
         Ok(())
+    }
+
+    /// Moves all elements into `new_table`, keeping their bucket indices.
+    ///
+    /// With at most `Group::WIDTH` buckets the first probe group covers the
+    /// whole table, so an element is found in whichever bucket it is stored.
+    ///
+    /// Does not update `items` or `growth_left`.
+    ///
+    /// # Safety
+    ///
+    /// * `self.num_buckets() <= new_table.num_buckets() <= Group::WIDTH`;
+    /// * both tables are allocated, with elements of `size_of` bytes;
+    /// * `new_table` is empty.
+    #[inline]
+    unsafe fn move_into_single_group(&self, new_table: &Self, size_of: usize) {
+        debug_assert!(new_table.num_buckets() <= Group::WIDTH);
+        debug_assert!(self.num_buckets() <= new_table.num_buckets());
+        debug_assert!(!self.is_empty_singleton());
+        debug_assert!(!new_table.is_empty_singleton());
+
+        let buckets = self.num_buckets();
+        let ctrl = self.ctrl.as_ptr();
+        let new_ctrl = new_table.ctrl.as_ptr();
+
+        // Tables this small never contain `DELETED` (see `erase`).
+        #[cfg(debug_assertions)]
+        for i in 0..buckets {
+            debug_assert!(unsafe { *self.ctrl(i) } != Tag::DELETED);
+        }
+
+        // SAFETY: `new_table` has at least `buckets` buckets and at most
+        // `Group::WIDTH`, so the mirror of control byte `i` is at `Group::WIDTH + i`.
+        unsafe {
+            ptr::copy_nonoverlapping(ctrl, new_ctrl, buckets);
+            ptr::copy_nonoverlapping(ctrl, new_ctrl.add(Group::WIDTH), buckets);
+
+            // Elements are stored right below the control bytes.
+            let data_len = buckets * size_of;
+            ptr::copy_nonoverlapping(ctrl.sub(data_len), new_ctrl.sub(data_len), data_len);
+        }
     }
 
     /// Rehashes the contents of the table in place (i.e. without changing the
