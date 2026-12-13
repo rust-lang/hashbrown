@@ -115,11 +115,14 @@ macro_rules! bench_insert {
 }
 
 macro_rules! bench_grow_insert {
-    ($c:ident, $name:ident, $maptype:ident, $keydist:expr) => {{
+    ($c:ident, $name:ident, $maptype:ident, $keydist:expr) => {
+        bench_grow_insert!($c, $name, SIZE, $maptype, $keydist)
+    };
+    ($c:ident, $name:ident, $size:expr, $maptype:ident, $keydist:expr) => {{
         $c.bench_function(stringify!($name), |b| {
             b.iter(|| {
                 let mut m = $maptype::default();
-                for i in ($keydist).take(SIZE) {
+                for i in ($keydist).take($size) {
                     m.insert(i, DropType(i));
                 }
                 black_box(&mut m);
@@ -263,6 +266,15 @@ pub(crate) fn register_benches(c: &mut Criterion) {
         grow_insert_foldhash_random,
         grow_insert_std_random
     );
+
+    bench_grow_insert!(c, grow_insert_foldhash_3, 3, FoldHashMap, 0..);
+    bench_grow_insert!(c, grow_insert_std_3, 3, StdHashMap, 0..);
+    bench_grow_insert!(c, grow_insert_foldhash_4, 4, FoldHashMap, 0..);
+    bench_grow_insert!(c, grow_insert_std_4, 4, StdHashMap, 0..);
+    bench_grow_insert!(c, grow_insert_foldhash_8, 8, FoldHashMap, 0..);
+    bench_grow_insert!(c, grow_insert_std_8, 8, StdHashMap, 0..);
+    bench_grow_insert!(c, grow_insert_foldhash_14, 14, FoldHashMap, 0..);
+    bench_grow_insert!(c, grow_insert_std_14, 14, StdHashMap, 0..);
 
     bench_suite!(
         c,
