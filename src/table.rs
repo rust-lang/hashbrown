@@ -203,6 +203,8 @@ where
     /// also call it for entries with a different hash. `eq` should only return
     /// true for the desired entry, at which point the search is stopped.
     ///
+    /// If multiple entries match, which one is returned is unspecified.
+    ///
     /// # Examples
     ///
     /// ```
@@ -677,26 +679,30 @@ where
     /// without checking whether an equivalent element already exists within the
     /// table.
     ///
+    /// If an equivalent element already exists, both entries remain in the
+    /// table. [`find`](Self::find) may return either one. To check for an
+    /// existing entry before inserting, use [`entry`](Self::entry).
+    ///
     /// `hasher` is called if entries need to be moved or copied to a new table.
     /// This must return the same hash value that each entry was inserted with.
     ///
     /// # Examples
     ///
     /// ```
-    /// # #[cfg(feature = "nightly")]
-    /// # fn test() {
-    /// use hashbrown::{HashTable, DefaultHashBuilder};
-    /// use std::hash::BuildHasher;
+    /// use hashbrown::HashTable;
+    /// use std::hash::{BuildHasher, RandomState};
     ///
-    /// let mut v = HashTable::new();
-    /// let hasher = DefaultHashBuilder::default();
-    /// let hasher = |val: &_| hasher.hash_one(val);
-    /// v.insert_unique(hasher(&1), 1, hasher);
-    /// # }
-    /// # fn main() {
-    /// #     #[cfg(feature = "nightly")]
-    /// #     test()
-    /// # }
+    /// let mut table = HashTable::new();
+    /// let state = RandomState::new();
+    /// let hasher = |entry: &(u32, char)| state.hash_one(entry.0);
+    /// let hash = state.hash_one(1_u32);
+    ///
+    /// table.insert_unique(hash, (1, 'a'), hasher);
+    /// table.insert_unique(hash, (1, 'b'), hasher);
+    /// assert_eq!(table.len(), 2);
+    ///
+    /// let entry = table.find(hash, |entry| entry.0 == 1).unwrap();
+    /// assert!(matches!(entry.1, 'a' | 'b'));
     /// ```
     pub fn insert_unique(
         &mut self,
