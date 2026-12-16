@@ -17,9 +17,10 @@
 #![cfg_attr(feature = "rustc-dep-of-std", feature(rustc_attrs))]
 #![cfg_attr(feature = "nightly", expect(internal_features))]
 #![cfg_attr(
-    all(feature = "nightly", feature = "default-hasher"),
+    all(feature = "nightly", any(feature = "default-hasher", test)),
     feature(hasher_prefixfree_extras)
 )]
+#![cfg_attr(feature = "nightly", allow(clippy::incompatible_msrv))]
 
 #[cfg(test)]
 #[macro_use]

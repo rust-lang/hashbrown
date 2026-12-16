@@ -1,13 +1,18 @@
 #![expect(missing_docs)] // https://github.com/rust-lang/rust/issues/137561
 #![cfg(not(miri))] // FIXME: takes too long
 
+#[cfg(feature = "default-hasher")]
+use hashbrown::DefaultHashBuilder;
+#[cfg(not(feature = "default-hasher"))]
+use std::hash::RandomState as DefaultHashBuilder;
+
 use hashbrown::HashSet;
 use rand::{Rng, SeedableRng, distr::Alphanumeric, rngs::SmallRng};
 use std::iter;
 
 #[test]
 fn test_hashset_insert_remove() {
-    let mut m: HashSet<Vec<char>> = HashSet::new();
+    let mut m: HashSet<Vec<char>, _> = HashSet::with_hasher(DefaultHashBuilder::default());
     let seed = u64::from_le_bytes(*b"testseed");
 
     let rng = &mut SmallRng::seed_from_u64(seed);

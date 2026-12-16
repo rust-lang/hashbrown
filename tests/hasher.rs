@@ -22,6 +22,7 @@ fn check<S: BuildHasher + Default>() {
 
 /// Use hashbrown's default hasher.
 #[test]
+#[cfg(feature = "default-hasher")]
 fn default() {
     check::<hashbrown::DefaultHashBuilder>();
 }

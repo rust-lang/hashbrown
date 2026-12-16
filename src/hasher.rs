@@ -1,8 +1,10 @@
+#[cfg(any(feature = "default-hasher", test))]
+use core::hash::{BuildHasher, Hasher};
+#[cfg(all(test, not(feature = "default-hasher")))]
+use std::hash::RandomState;
+
 #[cfg(feature = "default-hasher")]
-use {
-    core::hash::{BuildHasher, Hasher},
-    foldhash::fast::RandomState,
-};
+use foldhash::fast::RandomState;
 
 /// Default hash builder for the `S` type parameter of
 /// [`HashMap`](crate::HashMap) and [`HashSet`](crate::HashSet).
@@ -12,11 +14,11 @@ use {
 /// must be used to have a fully functional `HashMap` or `HashSet`.
 #[derive(Clone, Debug, Default)]
 pub struct DefaultHashBuilder {
-    #[cfg(feature = "default-hasher")]
+    #[cfg(any(feature = "default-hasher", test))]
     inner: RandomState,
 }
 
-#[cfg(feature = "default-hasher")]
+#[cfg(any(feature = "default-hasher", test))]
 impl BuildHasher for DefaultHashBuilder {
     type Hasher = DefaultHasher;
 
@@ -29,13 +31,13 @@ impl BuildHasher for DefaultHashBuilder {
 }
 
 /// Default hasher for [`HashMap`](crate::HashMap) and [`HashSet`](crate::HashSet).
-#[cfg(feature = "default-hasher")]
+#[cfg(any(feature = "default-hasher", test))]
 #[derive(Clone)]
 pub struct DefaultHasher {
     inner: <RandomState as BuildHasher>::Hasher,
 }
 
-#[cfg(feature = "default-hasher")]
+#[cfg(any(feature = "default-hasher", test))]
 macro_rules! forward_writes {
     ($( $write:ident ( $ty:ty ) , )*) => {$(
         #[inline(always)]
@@ -45,7 +47,7 @@ macro_rules! forward_writes {
     )*}
 }
 
-#[cfg(feature = "default-hasher")]
+#[cfg(any(feature = "default-hasher", test))]
 impl Hasher for DefaultHasher {
     forward_writes! {
         write(&[u8]),

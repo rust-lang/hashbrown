@@ -4,6 +4,12 @@
 //!
 //! Each assigning test is done in the configuration that is faster. Cheating, I know.
 //! The exception to this is Sub, because there the result differs. So I made two benchmarks for Sub.
+#[cfg(feature = "default-hasher")]
+use hashbrown::DefaultHashBuilder;
+
+#[cfg(not(feature = "default-hasher"))]
+use std::hash::RandomState as DefaultHashBuilder;
+
 use criterion::Criterion;
 use hashbrown::HashSet;
 
@@ -18,7 +24,7 @@ const OVERLAP: usize =
     [LARGE_SET_SIZE, SMALL_SET_SIZE][(LARGE_SET_SIZE < SMALL_SET_SIZE) as usize] / 2;
 
 /// Creates a set containing end - start unique string elements.
-fn create_set(start: usize, end: usize) -> HashSet<String> {
+fn create_set(start: usize, end: usize) -> HashSet<String, DefaultHashBuilder> {
     (start..end).map(|nr| format!("key{nr}")).collect()
 }
 
