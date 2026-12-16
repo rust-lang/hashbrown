@@ -1,9 +1,11 @@
 #![expect(missing_docs)] // https://github.com/rust-lang/rust/issues/137561
 
+#[cfg(feature = "default-hasher")]
+use hashbrown::DefaultHashBuilder;
 use hashbrown::Equivalent;
 use hashbrown::HashMap;
-
-use std::hash::Hash;
+#[cfg(not(feature = "default-hasher"))]
+use std::hash::RandomState as DefaultHashBuilder;
 
 #[derive(Debug, Hash)]
 pub struct Pair<A, B>(pub A, pub B);
@@ -21,8 +23,8 @@ where
 impl<A, B, X> Equivalent<X> for Pair<A, B>
 where
     Pair<A, B>: PartialEq<X>,
-    A: Hash + Eq,
-    B: Hash + Eq,
+    A: Eq,
+    B: Eq,
 {
     fn equivalent(&self, other: &X) -> bool {
         *self == *other
@@ -32,7 +34,7 @@ where
 #[test]
 fn test_lookup() {
     let s = String::from;
-    let mut map = HashMap::new();
+    let mut map = HashMap::with_hasher(DefaultHashBuilder::default());
     map.insert((s("a"), s("b")), 1);
     map.insert((s("a"), s("x")), 2);
 
@@ -43,7 +45,7 @@ fn test_lookup() {
 #[test]
 fn test_string_str() {
     let s = String::from;
-    let mut map = HashMap::new();
+    let mut map = HashMap::with_hasher(DefaultHashBuilder::default());
     map.insert(s("a"), 1);
     map.insert(s("b"), 2);
     map.insert(s("x"), 3);

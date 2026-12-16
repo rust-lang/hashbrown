@@ -54,6 +54,8 @@ mod inner {
 // or `nightly` without disturbing users that don't want to use it.
 #[cfg(not(any(feature = "nightly", feature = "allocator-api2")))]
 mod inner {
+    #[cfg(test)]
+    pub(crate) type AllocError = ();
     use core::alloc::Layout;
     use core::ptr::NonNull;
     use stdalloc::alloc::{alloc, dealloc};

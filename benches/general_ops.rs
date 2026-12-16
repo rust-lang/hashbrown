@@ -3,7 +3,6 @@
 //! * Int key distribution: low bit heavy, top bit heavy, and random.
 //! * Task: basic functionality: insert, insert_erase, lookup, lookup_fail, iter
 use criterion::Criterion;
-use hashbrown::DefaultHashBuilder;
 use hashbrown::{HashMap, HashSet};
 use std::{
     hash::RandomState,
@@ -15,7 +14,8 @@ const SIZE: usize = 1000;
 const OP_COUNT: usize = 500;
 
 // The default hashmap when using this crate directly.
-type FoldHashMap<K, V> = HashMap<K, V, DefaultHashBuilder>;
+#[cfg(feature = "default-hasher")]
+type FoldHashMap<K, V> = HashMap<K, V, hashbrown::DefaultHashBuilder>;
 // This uses the hashmap from this crate with the default hasher of the stdlib.
 type StdHashMap<K, V> = HashMap<K, V, RandomState>;
 
@@ -62,8 +62,10 @@ macro_rules! bench_suite {
     ($c:ident, $bench_macro:ident, $bench_foldhash_serial:ident, $bench_std_serial:ident,
      $bench_foldhash_highbits:ident, $bench_std_highbits:ident,
      $bench_foldhash_random:ident, $bench_std_random:ident) => {
+        #[cfg(feature = "default-hasher")]
         $bench_macro!($c, $bench_foldhash_serial, FoldHashMap, 0..);
         $bench_macro!($c, $bench_std_serial, StdHashMap, 0..);
+        #[cfg(feature = "default-hasher")]
         $bench_macro!(
             $c,
             $bench_foldhash_highbits,
@@ -76,6 +78,7 @@ macro_rules! bench_suite {
             StdHashMap,
             (0..).map(usize::swap_bytes)
         );
+        #[cfg(feature = "default-hasher")]
         $bench_macro!($c, $bench_foldhash_random, FoldHashMap, RandomKeys::new());
         $bench_macro!($c, $bench_std_random, StdHashMap, RandomKeys::new());
     };
@@ -87,14 +90,38 @@ macro_rules! bench_suite_2 {
      $name2:ident, $size2:literal, $name3:ident, $size3:literal,
      $name4:ident, $size4:literal, $name5:ident, $size5:literal,
      $name6:ident, $size6:literal, $name7:ident, $size7:literal) => {
+        #[cfg(feature = "default-hasher")]
         $bench_macro!($c, $name0, $size0, FoldHashMap, RandomKeys::new());
+        #[cfg(feature = "default-hasher")]
         $bench_macro!($c, $name1, $size1, FoldHashMap, RandomKeys::new());
+        #[cfg(feature = "default-hasher")]
         $bench_macro!($c, $name2, $size2, FoldHashMap, RandomKeys::new());
+        #[cfg(feature = "default-hasher")]
         $bench_macro!($c, $name3, $size3, FoldHashMap, RandomKeys::new());
+        #[cfg(feature = "default-hasher")]
         $bench_macro!($c, $name4, $size4, FoldHashMap, RandomKeys::new());
+        #[cfg(feature = "default-hasher")]
         $bench_macro!($c, $name5, $size5, FoldHashMap, RandomKeys::new());
+        #[cfg(feature = "default-hasher")]
         $bench_macro!($c, $name6, $size6, FoldHashMap, RandomKeys::new());
+        #[cfg(feature = "default-hasher")]
         $bench_macro!($c, $name7, $size7, FoldHashMap, RandomKeys::new());
+        #[cfg(not(feature = "default-hasher"))]
+        $bench_macro!($c, $name0, $size0, StdHashMap, RandomKeys::new());
+        #[cfg(not(feature = "default-hasher"))]
+        $bench_macro!($c, $name1, $size1, StdHashMap, RandomKeys::new());
+        #[cfg(not(feature = "default-hasher"))]
+        $bench_macro!($c, $name2, $size2, StdHashMap, RandomKeys::new());
+        #[cfg(not(feature = "default-hasher"))]
+        $bench_macro!($c, $name3, $size3, StdHashMap, RandomKeys::new());
+        #[cfg(not(feature = "default-hasher"))]
+        $bench_macro!($c, $name4, $size4, StdHashMap, RandomKeys::new());
+        #[cfg(not(feature = "default-hasher"))]
+        $bench_macro!($c, $name5, $size5, StdHashMap, RandomKeys::new());
+        #[cfg(not(feature = "default-hasher"))]
+        $bench_macro!($c, $name6, $size6, StdHashMap, RandomKeys::new());
+        #[cfg(not(feature = "default-hasher"))]
+        $bench_macro!($c, $name7, $size7, StdHashMap, RandomKeys::new());
     };
 }
 
@@ -351,7 +378,7 @@ pub(crate) fn register_benches(c: &mut Criterion) {
     );
 
     c.bench_function("clone_small", |b| {
-        let mut m = HashMap::new();
+        let mut m = HashMap::with_hasher(RandomState::new());
         for i in 0..10 {
             m.insert(i, DropType(i));
         }
@@ -362,8 +389,8 @@ pub(crate) fn register_benches(c: &mut Criterion) {
     });
 
     c.bench_function("clone_from_small", |b| {
-        let mut m = HashMap::new();
-        let mut other = HashMap::new();
+        let mut m = HashMap::with_hasher(RandomState::new());
+        let mut other = HashMap::with_hasher(RandomState::new());
         for i in 0..10 {
             m.insert(i, DropType(i));
         }
@@ -375,7 +402,7 @@ pub(crate) fn register_benches(c: &mut Criterion) {
     });
 
     c.bench_function("clone_large", |b| {
-        let mut m = HashMap::new();
+        let mut m = HashMap::with_hasher(RandomState::new());
         for i in 0..1000 {
             m.insert(i, DropType(i));
         }
@@ -386,8 +413,8 @@ pub(crate) fn register_benches(c: &mut Criterion) {
     });
 
     c.bench_function("clone_from_large", |b| {
-        let mut m = HashMap::new();
-        let mut other = HashMap::new();
+        let mut m = HashMap::with_hasher(RandomState::new());
+        let mut other = HashMap::with_hasher(RandomState::new());
         for i in 0..1000 {
             m.insert(i, DropType(i));
         }
@@ -400,7 +427,7 @@ pub(crate) fn register_benches(c: &mut Criterion) {
 
     c.bench_function("rehash_in_place", |b| {
         b.iter(|| {
-            let mut set = HashSet::new();
+            let mut set = HashSet::with_hasher(RandomState::new());
 
             // Each loop triggers one rehash
             for _ in 0..10 {

@@ -2,7 +2,11 @@ use criterion::Criterion;
 use hashbrown::HashMap;
 use std::hint::black_box;
 
-type Map<K, V> = HashMap<K, V>;
+#[cfg(feature = "default-hasher")]
+use hashbrown::DefaultHashBuilder;
+
+#[cfg(not(feature = "default-hasher"))]
+use std::hash::RandomState as DefaultHashBuilder;
 
 macro_rules! bench_with_capacity {
     ($c:ident, $name:ident, $cap:expr) => {
@@ -10,7 +14,8 @@ macro_rules! bench_with_capacity {
             b.iter(|| {
                 // Construct a new empty map with a given capacity and return it to avoid
                 // being optimized away. Dropping it measures allocation + minimal setup.
-                let m: Map<usize, usize> = Map::with_capacity($cap);
+                let m: HashMap<usize, usize, _> =
+                    HashMap::with_capacity_and_hasher($cap, DefaultHashBuilder::default());
                 black_box(m)
             });
         });
