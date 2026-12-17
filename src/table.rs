@@ -777,8 +777,8 @@ where
     /// `hasher` is called if entries need to be moved or copied to a new table.
     /// This must return the same hash value that each entry was inserted with.
     ///
-    /// Panics if the current capacity is smaller than the supplied
-    /// minimum capacity.
+    /// This function does nothing if the current capacity is smaller than the
+    /// supplied minimum capacity.
     ///
     /// # Examples
     ///
@@ -798,6 +798,10 @@ where
     /// assert!(table.capacity() >= 10);
     /// table.shrink_to(0, hasher);
     /// assert!(table.capacity() >= 2);
+    /// // Shrinking to more than the current capacity does nothing.
+    /// let capacity = table.capacity();
+    /// table.shrink_to(capacity + 100, hasher);
+    /// assert_eq!(table.capacity(), capacity);
     /// # }
     /// # fn main() {
     /// #     #[cfg(feature = "nightly")]

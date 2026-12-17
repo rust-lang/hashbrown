@@ -686,8 +686,8 @@ where
     /// down no lower than the supplied limit while maintaining the internal rules
     /// and possibly leaving some space in accordance with the resize policy.
     ///
-    /// Panics if the current capacity is smaller than the supplied
-    /// minimum capacity.
+    /// This function does nothing if the current capacity is smaller than the
+    /// supplied minimum capacity.
     ///
     /// # Examples
     ///
@@ -702,6 +702,10 @@ where
     /// assert!(set.capacity() >= 10);
     /// set.shrink_to(0);
     /// assert!(set.capacity() >= 2);
+    /// // Shrinking to more than the current capacity does nothing.
+    /// let capacity = set.capacity();
+    /// set.shrink_to(capacity + 100);
+    /// assert_eq!(set.capacity(), capacity);
     /// ```
     #[cfg_attr(feature = "inline-more", inline)]
     pub fn shrink_to(&mut self, min_capacity: usize) {
