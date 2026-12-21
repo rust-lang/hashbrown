@@ -777,8 +777,8 @@ where
     /// `hasher` is called if entries need to be moved or copied to a new table.
     /// This must return the same hash value that each entry was inserted with.
     ///
-    /// Panics if the current capacity is smaller than the supplied
-    /// minimum capacity.
+    /// This function does nothing if the current capacity is smaller than the
+    /// supplied minimum capacity.
     ///
     /// # Examples
     ///
