@@ -31,6 +31,10 @@ fi
 
 cargo doc --no-deps --features serde,rayon
 
+if retry rustup target add thumbv6m-none-eabi; then
+    cargo doc --no-deps --no-default-features --target thumbv6m-none-eabi
+fi
+
 if retry rustup component add rustfmt ; then
     cargo fmt --all -- --check
 fi
