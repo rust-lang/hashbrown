@@ -92,6 +92,7 @@ default = [
   "allocator-api2",
   "equivalent",
   "raw-entry",
+  "std-docs",
 ]
 
 # Enables use of nightly features. This is only guaranteed to work on the latest
@@ -119,6 +120,10 @@ default-hasher = ["dep:foldhash"]
 # crate. This may lead to a performance increase but often comes at a compile
 # time cost.
 inline-more = []
+
+# Uses links to the std crate in documentation. This should be disabled to
+# build documentation on targets without std.
+std-docs = []
 
 [[bench]]
 name = "bench"

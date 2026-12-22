@@ -133,8 +133,8 @@ pub use crate::raw_entry::*;
 /// The easiest way to use `HashMap` with a custom key type is to derive [`Eq`] and [`Hash`].
 /// We must also derive [`PartialEq`].
 ///
-/// [`RefCell`]: std::cell::RefCell
-/// [`Cell`]: std::cell::Cell
+/// [`RefCell`]: core::cell::RefCell
+/// [`Cell`]: core::cell::Cell
 /// [`default`]: Default::default
 /// [`with_hasher`]: HashMap::with_hasher
 /// [`with_capacity_and_hasher`]: HashMap::with_capacity_and_hasher
@@ -267,6 +267,10 @@ impl<K, V> HashMap<K, V, DefaultHashBuilder> {
     /// assert_eq!(map.len(), 0);
     /// assert_eq!(map.capacity(), 0);
     /// ```
+    #[cfg_attr(
+        not(feature = "std-docs"),
+        doc = "[`std::hash::RandomState`]: https://doc.rust-lang.org/std/hash/struct.RandomState.html"
+    )]
     #[must_use]
     #[cfg_attr(feature = "inline-more", inline)]
     pub fn new() -> Self {
@@ -297,6 +301,10 @@ impl<K, V> HashMap<K, V, DefaultHashBuilder> {
     /// assert_eq!(map.len(), 0);
     /// assert!(map.capacity() >= 10);
     /// ```
+    #[cfg_attr(
+        not(feature = "std-docs"),
+        doc = "[`std::hash::RandomState`]: https://doc.rust-lang.org/std/hash/struct.RandomState.html"
+    )]
     #[must_use]
     #[cfg_attr(feature = "inline-more", inline)]
     pub fn with_capacity(capacity: usize) -> Self {
@@ -344,6 +352,10 @@ impl<K, V, A: Allocator> HashMap<K, V, DefaultHashBuilder, A> {
     /// // And it also allocates some capacity
     /// assert!(map.capacity() > 1);
     /// ```
+    #[cfg_attr(
+        not(feature = "std-docs"),
+        doc = "[`std::hash::RandomState`]: https://doc.rust-lang.org/std/hash/struct.RandomState.html"
+    )]
     #[must_use]
     #[cfg_attr(feature = "inline-more", inline)]
     pub fn new_in(alloc: A) -> Self {
@@ -393,6 +405,10 @@ impl<K, V, A: Allocator> HashMap<K, V, DefaultHashBuilder, A> {
     /// // But its capacity isn't changed
     /// assert_eq!(map.capacity(), empty_map_capacity)
     /// ```
+    #[cfg_attr(
+        not(feature = "std-docs"),
+        doc = "[`std::hash::RandomState`]: https://doc.rust-lang.org/std/hash/struct.RandomState.html"
+    )]
     #[must_use]
     #[cfg_attr(feature = "inline-more", inline)]
     pub fn with_capacity_in(capacity: usize, alloc: A) -> Self {
@@ -433,6 +449,10 @@ impl<K, V, S> HashMap<K, V, S> {
     ///
     /// map.insert(1, 2);
     /// ```
+    #[cfg_attr(
+        not(feature = "std-docs"),
+        doc = "[`std::hash::RandomState`]: https://doc.rust-lang.org/std/hash/struct.RandomState.html"
+    )]
     #[must_use]
     #[cfg_attr(feature = "inline-more", inline)]
     #[cfg_attr(feature = "rustc-dep-of-std", rustc_const_stable_indirect)]
@@ -475,6 +495,10 @@ impl<K, V, S> HashMap<K, V, S> {
     ///
     /// map.insert(1, 2);
     /// ```
+    #[cfg_attr(
+        not(feature = "std-docs"),
+        doc = "[`std::hash::RandomState`]: https://doc.rust-lang.org/std/hash/struct.RandomState.html"
+    )]
     #[must_use]
     #[cfg_attr(feature = "inline-more", inline)]
     pub fn with_capacity_and_hasher(capacity: usize, hash_builder: S) -> Self {
@@ -518,6 +542,10 @@ impl<K, V, S, A: Allocator> HashMap<K, V, S, A> {
     /// let mut map = HashMap::with_hasher(s);
     /// map.insert(1, 2);
     /// ```
+    #[cfg_attr(
+        not(feature = "std-docs"),
+        doc = "[`std::hash::RandomState`]: https://doc.rust-lang.org/std/hash/struct.RandomState.html"
+    )]
     #[must_use]
     #[cfg_attr(feature = "inline-more", inline)]
     #[cfg_attr(feature = "rustc-dep-of-std", rustc_const_stable_indirect)]
@@ -554,6 +582,10 @@ impl<K, V, S, A: Allocator> HashMap<K, V, S, A> {
     /// let mut map = HashMap::with_capacity_and_hasher(10, s);
     /// map.insert(1, 2);
     /// ```
+    #[cfg_attr(
+        not(feature = "std-docs"),
+        doc = "[`std::hash::RandomState`]: https://doc.rust-lang.org/std/hash/struct.RandomState.html"
+    )]
     #[must_use]
     #[cfg_attr(feature = "inline-more", inline)]
     pub fn with_capacity_and_hasher_in(capacity: usize, hash_builder: S, alloc: A) -> Self {
@@ -1802,6 +1834,10 @@ where
     /// assert_eq!(map.insert(37, "c"), Some("b"));
     /// assert_eq!(map[&37], "c");
     /// ```
+    #[cfg_attr(
+        not(feature = "std-docs"),
+        doc = "[`std::collections`]: https://doc.rust-lang.org/std/collections/index.html"
+    )]
     #[cfg_attr(feature = "inline-more", inline)]
     pub fn insert(&mut self, k: K, v: V) -> Option<V> {
         let hash = make_hash(&self.hash_builder, &k);
