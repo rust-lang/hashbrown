@@ -1,7 +1,7 @@
 //! This crate provides the implementation of the standard library `HashMap` and `HashSet` types,
 //! with the ability to experiment without the standard library's strict stability guarantees.
 
-#![cfg_attr(not(doc), no_std)]
+#![cfg_attr(not(all(doc, feature = "std-docs")), no_std)]
 #![cfg_attr(
     feature = "nightly",
     feature(

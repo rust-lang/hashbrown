@@ -70,6 +70,8 @@ This crate has the following Cargo features:
   default)
 - `allocator-api2`: Enables support for allocators that support
   `allocator-api2`. (enabled by default)
+* `std-docs`: Builds documentation with links to `std`. Disable to
+  build documentation on targets that lack `std`. (enabled by default)
 
 ## License
 
