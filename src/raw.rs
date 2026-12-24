@@ -4,6 +4,7 @@ use crate::scopeguard::{ScopeGuard, guard};
 use crate::util::{likely, unlikely};
 use core::alloc::Layout;
 use core::array;
+use core::hint::select_unpredictable;
 use core::iter::FusedIterator;
 use core::marker::PhantomData;
 use core::mem::{self, ManuallyDrop};
@@ -1927,6 +1928,42 @@ impl RawTableInner {
         }
     }
 
+    /// Same as [`RawTableInner::prepare_insert_index`], for an element that is moved from bucket
+    /// `old_index` of another table. Elements should be moved in the order of their old buckets, as
+    /// most of them then don't need a search.
+    ///
+    /// # Safety
+    ///
+    /// The safety rules of [`RawTableInner::prepare_insert_index`] apply.
+    #[inline]
+    unsafe fn prepare_insert_index_from_old(&mut self, hash: u64, old_index: usize) -> usize {
+        // A search loads a whole group, which stalls if one of its control bytes was just written.
+        // During a resize this happens for about 1 in 6 elements, and delays the following ones
+        // too. To avoid this we try two locations using single-byte reads.
+        //
+        // At least one of the two locations is free ~98% of the time in simulations, by choosing
+        // the backup location based on the old offset.
+        let h1 = h1(hash);
+        let start = h1 & self.bucket_mask;
+        let old_rel_offset = old_index.wrapping_sub(h1) % Group::WIDTH;
+        let backup = (start + old_rel_offset.max(1)) & self.bucket_mask;
+
+        // SAFETY: start and backup are both masked by the bucket mask, and we have the same
+        // preconditions as prepare_insert_index, should we fail here.
+        unsafe {
+            // We prefer `start`, as it speeds up lookups. Whether it is free is hard to predict,
+            // so this must not be a branch.
+            let index = select_unpredictable(self.is_bucket_full(start), backup, start);
+
+            // The chosen bucket is almost always free, so this should stay a branch.
+            if unlikely(self.is_bucket_full(index)) {
+                return self.prepare_insert_index(hash).0;
+            }
+            self.set_ctrl_hash(index, hash);
+            index
+        }
+    }
+
     /// Searches for an empty or deleted bucket which is suitable for inserting
     /// a new element, returning the `index` for the new [`Bucket`].
     ///
@@ -2923,7 +2960,7 @@ impl RawTableInner {
                 //    after the loop.
                 // 6. We insert into the table, at the returned index, the data
                 //    matching the given hash immediately after calling this function.
-                let (new_index, _) = new_table.prepare_insert_index(hash);
+                let new_index = new_table.prepare_insert_index_from_old(hash, full_byte_index);
 
                 // SAFETY:
                 //
@@ -2934,7 +2971,7 @@ impl RawTableInner {
                 // * `dst` is valid for writes of `layout.size` bytes, since the
                 //   caller ensures that `table_layout` matches the [`TableLayout`]
                 //   that was used to allocate old table and we have the `new_index`
-                //   returned by `prepare_insert_index`.
+                //   returned by `prepare_insert_index_from_old`.
                 //
                 // * Both `src` and `dst` are properly aligned.
                 //
