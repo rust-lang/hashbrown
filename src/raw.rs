@@ -1274,11 +1274,15 @@ impl<T, A: Allocator> RawTable<T, A> {
     ///
     /// Returns an array of length `N` with the results of each query.
     ///
-    /// At most one mutable reference will be returned to any entry. `None` will be returned if any
-    /// of the hashes are duplicates. `None` will be returned if the hash is not found.
+    /// Each query that finds no matching entry returns `None`. Queries with the
+    /// same hash can match different entries.
     ///
     /// The `eq` argument should be a closure such that `eq(i, k)` returns true if `k` is equal to
     /// the `i`th key to be looked up.
+    ///
+    /// # Panics
+    ///
+    /// Panics if two queries match the same entry.
     pub(crate) fn get_disjoint_mut<const N: usize>(
         &mut self,
         hashes: [u64; N],

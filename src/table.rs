@@ -777,32 +777,26 @@ where
     /// `hasher` is called if entries need to be moved or copied to a new table.
     /// This must return the same hash value that each entry was inserted with.
     ///
-    /// Panics if the current capacity is smaller than the supplied
-    /// minimum capacity.
+    /// If the current capacity is less than `min_capacity`, this method
+    /// does nothing.
     ///
     /// # Examples
     ///
     /// ```
-    /// # #[cfg(feature = "nightly")]
-    /// # fn test() {
-    /// use hashbrown::{HashTable, DefaultHashBuilder};
-    /// use std::hash::BuildHasher;
+    /// use hashbrown::HashTable;
     ///
     /// let mut table = HashTable::with_capacity(100);
-    /// let hasher = DefaultHashBuilder::default();
-    /// let hasher = |val: &_| hasher.hash_one(val);
-    /// table.insert_unique(hasher(&1), 1, hasher);
-    /// table.insert_unique(hasher(&2), 2, hasher);
-    /// assert!(table.capacity() >= 100);
+    /// let hasher = |val: &u64| *val;
+    /// table.insert_unique(1, 1, hasher);
+    /// table.insert_unique(2, 2, hasher);
+    /// let capacity = table.capacity();
+    /// assert!(capacity >= 100);
+    /// table.shrink_to(capacity + 1, hasher);
+    /// assert_eq!(table.capacity(), capacity);
     /// table.shrink_to(10, hasher);
     /// assert!(table.capacity() >= 10);
     /// table.shrink_to(0, hasher);
     /// assert!(table.capacity() >= 2);
-    /// # }
-    /// # fn main() {
-    /// #     #[cfg(feature = "nightly")]
-    /// #     test()
-    /// # }
     /// ```
     pub fn shrink_to(&mut self, min_capacity: usize, hasher: impl Fn(&T) -> u64) {
         self.raw.shrink_to(min_capacity, hasher);
