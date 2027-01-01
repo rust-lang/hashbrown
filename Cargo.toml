@@ -7,7 +7,7 @@ repository = "https://github.com/rust-lang/hashbrown"
 readme = "README.md"
 keywords = ["hash", "no_std", "hashmap", "swisstable"]
 categories = ["data-structures", "no-std"]
-exclude = [".github", "/ci/*"]
+exclude = [".github", "/ci/*", "josh-sync.toml", "rust-version"]
 edition = "2024"
 
 # Make sure to sync this MSRV in the README badge and CI workflows
